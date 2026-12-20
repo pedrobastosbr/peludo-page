@@ -23,7 +23,6 @@ const locationLabel = document.querySelector('#location');
 const restartButton = document.querySelector('#restart');
 const doorControl = document.querySelector('#door-control');
 const sausageControl = document.querySelector('#sausage-control');
-const sausageAction = document.querySelector('#sausage-action');
 const gameOverPanel = document.querySelector('#game-over');
 const playAgainButton = document.querySelector('#play-again');
 
@@ -81,7 +80,7 @@ const solidFurniture = [
 const sofa = { area: [91, 327, 257, 354], height: 38, action: 'rest', under: [103, 343, 245, 354] };
 const bathtub = { area: [587, 152, 699, 184], height: 25, rim: 43, action: 'bath' };
 const kitchenTable = { area: [554, 348, 711, 380], height: 47 };
-const sausageOnTable = { x: 635, y: 369, z: kitchenTable.height };
+const sausageOnTable = { x: 635, y: 369, z: kitchenTable.height, scene: 'house' };
 const sausage = { ...sausageOnTable, state: 'table' };
 const houseSurfaces = [
   { area: [94, 165, 193, 213], height: 25, action: 'sleep' },
@@ -112,7 +111,8 @@ const patrol = [
 ];
 const dogSpawn = { ...patrol[0], facing: 'up', stride: 0, mode: 'patrol', waypoint: 1, alert: 0 };
 const yardGate = { x: 348, y: yard.bottom };
-let yardDog = null;
+const frontLawnExit = { x: 647, y: 431 };
+let baitDog = null;
 
 const houseForeground = [
   { depth: Infinity, path: new Path2D('M 24 216 H 319 V 230 H 24 Z M 451 217 H 746 V 230 H 451 Z M 318 43 H 336 V 150 H 318 Z M 321 217 H 338 V 271 H 321 Z M 438 43 H 456 V 150 H 438 Z M 436 221 H 451 V 274 H 436 Z M 9 416 H 338 V 429 H 9 Z M 438 416 H 762 V 429 H 438 Z') },
@@ -367,7 +367,7 @@ function restartGame() {
   dripTime = 0;
   wasOnFountain = false;
   Object.assign(sausage, sausageOnTable, { state: 'table' });
-  yardDog = null;
+  baitDog = null;
   Object.assign(bird, perch, { start: perch, target: perch, elapsed: 0, duration: 0 });
   changeScene('yard');
 }
@@ -489,32 +489,49 @@ const frontGoal = 'Passeie pela frente. Use Espaço para subir na caixa de corre
 function sausageInteraction() {
   if (!peludo.grounded) return null;
   if (scene === 'house' && sausage.state === 'table' && surfaceAt(peludo.x, peludo.y) === kitchenTable
-    && Math.hypot(peludo.x - sausage.x, peludo.y - sausage.y) < 25) return 'pegar a linguiça';
-  if (scene === 'yard' && sausage.state === 'carried' && peludo.z === 0) return 'soltar a linguiça';
+    && Math.hypot(peludo.x - sausage.x, peludo.y - sausage.y) < 25) return 'Pegar linguiça';
+  const onLawn = scene === 'yard' || (scene === 'front' && insideRect(peludo.x, peludo.y, frontGarden));
+  if (onLawn && sausage.state === 'carried' && peludo.z === 0) return 'Soltar linguiça';
   return null;
 }
 
 function interactWithSausage() {
-  const action = sausageInteraction();
-  if (!action) return;
+  if (caught || !sausageInteraction()) return;
   if (sausage.state === 'table') {
     sausage.state = 'carried';
     gameAudio.play('key');
     return;
   }
 
-  const trail = routeFromYardGate(peludo);
+  const destination = { x: peludo.x, y: peludo.y };
+  const patrollingDog = frontVisit?.dog;
+  const start = scene === 'yard' ? yardGate : patrollingDog ?? dogSpawn;
+  const trail = scene === 'yard'
+    ? routeAcrossLawn(start, destination, [yard.left, yard.top, yard.right, yard.bottom], clearYardSegment)
+    : routeToFrontBait(start, destination);
   if (!trail) return;
-  Object.assign(sausage, { x: peludo.x, y: peludo.y, z: 0, state: 'bait' });
-  yardDog = { ...dogSpawn, ...yardGate, mode: 'sniff', delay: 0.85, trail, next: 1 };
+  let departure = trail.slice().reverse();
+  if (scene === 'front') {
+    const lawnExit = routeAcrossLawn(destination, frontLawnExit, frontGarden, clearFrontSegment);
+    if (!lawnExit) return;
+    departure = [...lawnExit, { x: frontLawnExit.x, y: 449 }, { x: 804, y: 449 }];
+  }
+  Object.assign(sausage, { ...destination, z: 0, scene, state: 'bait' });
+  baitDog = { ...dogSpawn, ...start, scene, mode: 'sniff', alert: 0, delay: patrollingDog ? 0 : 0.85, trail, departure, next: 1 };
+  if (frontVisit) frontVisit.dog = null;
   gameAudio.play('grass');
 }
+
+sausageControl.addEventListener('click', () => {
+  interactWithSausage();
+  canvas.focus({ preventScroll: true });
+});
 
 function updateSausageControl() {
   const action = sausageInteraction();
   sausageControl.hidden = !action;
   doorControl.hidden = scene !== 'house' || Boolean(action);
-  if (action && sausageAction.textContent !== action) sausageAction.textContent = action;
+  if (action && sausageControl.textContent !== action) sausageControl.textContent = action;
 }
 
 function atBackDoor() {
@@ -550,6 +567,22 @@ function updateActivity(seconds) {
   wasUnderSofa = hidden;
 }
 
+function outdoorBaitGoal() {
+  if (sausage.state === 'carried') {
+    return sausageInteraction() ? 'Use E ou o botão Soltar linguiça.'
+      : 'Vá para o gramado para soltar a linguiça.';
+  }
+  if (sausage.state === 'bait') {
+    return sausage.scene === scene ? 'O pitbull foi atrás da linguiça!'
+      : 'O pitbull está no outro gramado, atrás da linguiça.';
+  }
+  if (sausage.state === 'taken') {
+    return baitDog ? 'O pitbull pegou a linguiça e está indo embora.'
+      : 'O pitbull foi embora. A área está livre!';
+  }
+  return null;
+}
+
 function updateGoal() {
   if (scene === 'front') {
     if (peludo.grounded && held.has('ArrowUp') && insideRect(peludo.x, peludo.y, frontDoorOutside)) {
@@ -557,11 +590,10 @@ function updateGoal() {
       setGoal(houseGoal);
     } else {
       const mode = frontVisit.dog?.mode;
-      setGoal(onMailbox() ? 'A salvo na caixa de correio! Espere o pitbull se afastar.'
+      setGoal(outdoorBaitGoal() ?? (onMailbox() ? 'A salvo na caixa de correio! Espere o pitbull se afastar.'
         : mode === 'chase' ? 'O pitbull viu o Peludo! Pule na caixa ou volte para casa.'
         : mode === 'retreat' ? 'O pitbull desistiu e está indo embora.'
-        : yardDog ? 'O pitbull seguiu o cheiro da linguiça até o quintal.'
-        : frontVisit.dog ? 'O pitbull está passeando. Mantenha distância para ele não seguir o Peludo.' : frontGoal);
+        : frontVisit.dog ? 'O pitbull está passeando. Mantenha distância para ele não seguir o Peludo.' : frontGoal));
     }
     return;
   }
@@ -586,7 +618,7 @@ function updateGoal() {
     } else if (underSofa()) {
       setGoal('Achou o esconderijo debaixo do sofá!');
     } else if (sausage.state === 'carried') {
-      setGoal('Leve a linguiça até o quintal pela porta de cima.');
+      setGoal('Leve a linguiça para o gramado do quintal ou da frente da casa.');
     } else if (sausage.state === 'table' && insideRect(peludo.x, peludo.y, kitchenFloor)) {
       setGoal(sausageInteraction() ? 'A linguiça pode atrair o pitbull.'
         : 'Tem uma linguiça na mesa da cozinha! Pule da cadeira para a mesa.');
@@ -611,15 +643,11 @@ function updateGoal() {
   }
   wasAtBackDoor = atDoor;
 
-  const message = sausage.state === 'carried' ? (peludo.z > 0
-    ? 'Desça para a grama para soltar a linguiça.' : 'Escolha onde deixar a isca para o pitbull.')
-    : sausage.state === 'bait' ? 'O pitbull sentiu o cheiro da linguiça!'
-    : sausage.state === 'eaten' && yardDog ? 'O pitbull achou a linguiça e deixou o Peludo em paz.'
-    : doorIsOpen ? (backDoorProgress === 1
+  const message = outdoorBaitGoal() ?? (doorIsOpen ? (backDoorProgress === 1
     ? 'Porta aberta! Aperte ↑ de novo para entrar.' : 'A chave girou. Abrindo a porta…')
     : hiddenKey.found ? 'O Peludo pegou a chave! Leve-a até a porta.'
     : atDoor ? 'A porta está trancada. Procure a chave pelo quintal.'
-    : 'Encontre a chave escondida no quintal.';
+    : 'Encontre a chave escondida no quintal.');
   setGoal(message);
 }
 
@@ -679,22 +707,21 @@ function clearYardSegment(from, to) {
   });
 }
 
-function routeFromYardGate({ x, y }) {
-  const destination = { x, y };
-  if (clearYardSegment(yardGate, destination)) return [yardGate, destination];
+function routeAcrossLawn(start, destination, bounds, clearSegment) {
+  if (clearSegment(start, destination)) return [start, destination];
 
   const step = 8;
   const offsets = [[step, 0], [-step, 0], [0, step], [0, -step]];
-  const queue = [yardGate];
-  const visited = new Set([`${yardGate.x},${yardGate.y}`]);
+  const queue = [start];
+  const visited = new Set([`${start.x},${start.y}`]);
   for (const point of queue) {
-    if (Math.hypot(point.x - x, point.y - y) < 2 * step && clearYardSegment(point, destination)) {
+    if (Math.hypot(point.x - destination.x, point.y - destination.y) < 2 * step && clearSegment(point, destination)) {
       const trail = [destination];
       for (let previous = point; previous; previous = previous.parent) trail.push(previous);
-      const route = [yardGate];
+      const route = [start];
       while (route[route.length - 1] !== destination) {
         const from = route[route.length - 1];
-        const next = trail.find(candidate => candidate !== from && clearYardSegment(from, candidate));
+        const next = trail.find(candidate => candidate !== from && clearSegment(from, candidate));
         route.push(next);
         trail.splice(trail.indexOf(next) + 1);
       }
@@ -703,13 +730,25 @@ function routeFromYardGate({ x, y }) {
     for (const [dx, dy] of offsets) {
       const next = { x: point.x + dx, y: point.y + dy, parent: point };
       const key = `${next.x},${next.y}`;
-      if (visited.has(key) || !insideRect(next.x, next.y, [yard.left, yard.top, yard.right, yard.bottom])
-        || !clearYardSegment(point, next)) continue;
+      if (visited.has(key) || !insideRect(next.x, next.y, bounds) || !clearSegment(point, next)) continue;
       visited.add(key);
       queue.push(next);
     }
   }
   return null;
+}
+
+function clearFrontSegment(from, to) {
+  return !passesMailbox(from, to);
+}
+
+function routeToFrontBait(start, destination) {
+  if (insideRect(start.x, start.y, frontGarden)) {
+    return routeAcrossLawn(start, destination, frontGarden, clearFrontSegment);
+  }
+  const entry = frontRoute(start, destination);
+  const lawn = routeAcrossLawn(entry, destination, frontGarden, clearFrontSegment);
+  return lawn ? [start, ...lawn] : null;
 }
 
 function walkDog(dog, target, pace, seconds) {
@@ -725,43 +764,44 @@ function walkDog(dog, target, pace, seconds) {
   dog.facing = Math.abs(dx) > Math.abs(dy) * 0.85
     ? (dx > 0 ? 'right' : 'left')
     : (dy > 0 ? 'down' : 'up');
-  if ((dog !== yardDog || scene === 'yard') && Math.hypot(dog.x - peludo.x, dog.y - peludo.y) < 165
+  if ((dog !== baitDog || scene === dog.scene) && Math.hypot(dog.x - peludo.x, dog.y - peludo.y) < 165
     && Math.floor(dog.stride / 28) !== previousStep) gameAudio.play('dogStep');
 }
 
-function updateYardDog(seconds) {
-  const dog = yardDog;
+function updateBaitDog(seconds) {
+  const dog = baitDog;
   if (!dog || !dogSprites.naturalWidth) return;
   dog.delay -= seconds;
   if (dog.delay > 0) return;
-  const pace = dog.mode === 'sniff' ? 112 : patrolSpeed;
+  const pace = dog.mode === 'sniff' ? 140 : 108;
   // Percorre vários trechos curtos sem descartar o tempo restante ao dobrar.
   let remaining = seconds;
   let point = dog.trail[dog.next];
-  const direction = dog.mode === 'sniff' ? 1 : -1;
   while (point && remaining > 0) {
     const travelTime = Math.hypot(point.x - dog.x, point.y - dog.y) / pace;
     walkDog(dog, point, pace, remaining);
     if (travelTime > remaining) return;
     remaining -= travelTime;
-    dog.next += direction;
+    dog.next += 1;
     point = dog.trail[dog.next];
   }
   if (point) return;
-  if (direction === -1) {
-    yardDog = null;
+  if (dog.mode === 'leave') {
+    baitDog = null;
     return;
   }
-  sausage.state = 'eaten';
+  sausage.state = 'taken';
   dog.mode = 'leave';
-  dog.delay = 2;
-  dog.next = dog.trail.length - 2;
-  if (scene === 'yard') gameAudio.play('chime');
+  dog.delay = 0.35;
+  dog.trail = dog.departure;
+  dog.next = 1;
+  if (scene === dog.scene) gameAudio.play('chime');
 }
 
 function updateChase(seconds) {
   frontVisit.elapsed += seconds;
-  if (yardDog || frontVisit.elapsed < chaseDelay || !dogSprites.naturalWidth || !mailboxSprite.naturalWidth) return;
+  if (sausage.state === 'bait' || sausage.state === 'taken'
+    || frontVisit.elapsed < chaseDelay || !dogSprites.naturalWidth || !mailboxSprite.naturalWidth) return;
   frontVisit.dog ??= { ...dogSpawn };
   const dog = frontVisit.dog;
   const distanceToCat = Math.hypot(dog.x - peludo.x, dog.y - peludo.y);
@@ -856,6 +896,11 @@ function drawDog(dog) {
 
   if (dog.facing === 'left' || (!side && alternate)) context.scale(-1, 1);
   context.drawImage(dogSprites, frameX, frameY, 64, 56, -32, -54, 64, 56);
+  if (dog.mode === 'leave') {
+    const mouthX = side ? 26 : dog.facing === 'up' ? 9 : -5;
+    const mouthY = side ? -29 : dog.facing === 'up' ? -43 : -23;
+    drawPixels(sausageSprite, mouthX, mouthY + Number(alternate));
+  }
   context.restore();
   if (dog.alert > 0) {
     const x = Math.round(dog.x);
@@ -886,8 +931,11 @@ function drawFrontActors() {
   const aboveMailbox = peludo.z >= mailbox.height && insideRect(peludo.x, peludo.y, mailbox.area);
   const depth = aboveMailbox ? Math.max(peludo.y, mailbox.y + 1) : peludo.y;
   const actors = [{ depth, draw: drawCat }, { depth: mailbox.y, draw: drawMailbox }];
-  const dog = frontVisit.dog;
-  if (dog) actors.push({ depth: dog.y, draw: () => drawDog(dog) });
+  const dog = baitDog?.scene === 'front' ? baitDog : frontVisit.dog;
+  if (dog && !(dog.delay > 0 && dog.mode === 'sniff')) actors.push({ depth: dog.y, draw: () => drawDog(dog) });
+  if (sausage.state === 'bait' && sausage.scene === 'front') {
+    actors.push({ depth: sausage.y, draw: drawGroundSausage });
+  }
   actors.sort((a, b) => a.depth - b.depth).forEach(actor => actor.draw());
 }
 
@@ -925,17 +973,17 @@ function drawGroundSausage() {
   context.restore();
 }
 
-function drawYardDog() {
-  if (!yardDog || (yardDog.mode === 'sniff' && yardDog.next === 1 && yardDog.delay > 0)) return;
+function drawYardDog(dog) {
+  if (dog.mode === 'sniff' && dog.delay > 0) return;
   context.save();
   for (const { depth, path } of foreground) {
-    if (yardDog.y >= depth) continue;
+    if (dog.y >= depth) continue;
     const visible = new Path2D();
     visible.rect(0, 0, canvas.width, canvas.height);
     visible.addPath(path);
     context.clip(visible, 'evenodd');
   }
-  drawDog(yardDog);
+  drawDog(dog);
   context.restore();
 }
 
@@ -1086,7 +1134,7 @@ function frame(now) {
     updateHeight(seconds);
     updateActivity(seconds);
     updateDoors(seconds);
-    updateYardDog(seconds);
+    updateBaitDog(seconds);
     updateGoal();
     updateSausageControl();
     if (scene === 'yard') updateBird(seconds);
@@ -1098,14 +1146,16 @@ function frame(now) {
   drawBackground();
   drawDoorways();
   if (scene === 'yard') drawKey(now);
-  if ((scene === 'house' && sausage.state === 'table') || (scene === 'yard' && sausage.state === 'bait')) {
+  if ((scene === 'house' && sausage.state === 'table')
+    || (scene === 'yard' && sausage.state === 'bait' && sausage.scene === 'yard')) {
     drawGroundSausage();
   }
   if (scene === 'front') drawFrontActors();
   else {
-    if (scene === 'yard' && yardDog?.y < peludo.y) drawYardDog();
+    const dog = scene === 'yard' && baitDog?.scene === 'yard' ? baitDog : null;
+    if (dog && dog.y < peludo.y) drawYardDog(dog);
     drawCat();
-    if (scene === 'yard' && yardDog?.y >= peludo.y) drawYardDog();
+    if (dog && dog.y >= peludo.y) drawYardDog(dog);
   }
   if (scene === 'yard') {
     drawForeground(foreground);

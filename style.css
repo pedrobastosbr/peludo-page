@@ -173,3 +173,21 @@ kbd.active {
   outline: 2px solid #ad512e;
   outline-offset: 2px;
 }
+
+#sausage-control {
+  padding: .35rem .75rem;
+  border: 1px solid #354735;
+  border-radius: .35rem;
+  background: #354735;
+  color: #fffaf0;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+#sausage-control:hover { background: #4e6246; }
+
+#sausage-control:focus-visible {
+  outline: 2px solid #ad512e;
+  outline-offset: 2px;
+}
