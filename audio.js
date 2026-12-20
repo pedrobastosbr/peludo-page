@@ -1,11 +1,17 @@
 const gameAudio = (() => {
   const button = document.querySelector('#sound-toggle');
   const Audio = window.AudioContext || window.webkitAudioContext;
+  const unicornVoiceUrl = 'assets/unicornio.mp3';
+  const unicornVoiceData = location.protocol === 'file:' ? null : fetch(unicornVoiceUrl)
+    .then(response => response.ok ? response.arrayBuffer() : null)
+    .catch(() => null);
   let audio;
   let master;
   let noiseBuffer;
   let muted = false;
-  let speech;
+  let speechRequest;
+  let speechSource;
+  let speechFallback;
   let ambientTime = 1.8;
 
   try {
@@ -121,29 +127,42 @@ const gameAudio = (() => {
     noises.forEach(noise);
   }
 
-  function speak(text, language) {
-    const synth = window.speechSynthesis;
-    if (muted || document.hidden || !synth || typeof SpeechSynthesisUtterance !== 'function') return;
+  async function playUnicornVoice() {
+    if (muted || document.hidden) return;
     stopSpeech();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = language;
-    utterance.rate = 0.9;
-    utterance.pitch = 1.15;
-    const voices = synth.getVoices();
-    const voice = voices.find(candidate => candidate.lang === language)
-      ?? voices.find(candidate => candidate.lang.startsWith('en-'));
-    if (voice) utterance.voice = voice;
-    utterance.onend = utterance.onerror = () => {
-      if (speech === utterance) speech = null;
-    };
-    speech = utterance;
-    synth.speak(utterance);
+    const request = Symbol();
+    speechRequest = request;
+    const bytes = await unicornVoiceData;
+    if (speechRequest !== request) return;
+    if (bytes && audio?.state === 'running') {
+      const buffer = await audio.decodeAudioData(bytes.slice(0)).catch(() => null);
+      if (speechRequest !== request) return;
+      if (buffer) {
+        const source = audio.createBufferSource();
+        source.buffer = buffer;
+        source.connect(master);
+        source.onended = () => {
+          if (speechSource === source) speechSource = null;
+        };
+        speechSource = source;
+        source.start();
+        return;
+      }
+    }
+    // Arquivos abertos diretamente no navegador podem bloquear fetch().
+    speechFallback ??= new window.Audio(unicornVoiceUrl);
+    speechFallback.volume = 0.6;
+    speechFallback.play().catch(() => {});
   }
 
   function stopSpeech() {
-    if (!speech) return;
-    speech = null;
-    window.speechSynthesis.cancel();
+    speechRequest = null;
+    speechSource?.stop();
+    speechSource = null;
+    if (speechFallback) {
+      speechFallback.pause();
+      speechFallback.currentTime = 0;
+    }
   }
 
   function tick(seconds, scene, pursuing) {
@@ -155,5 +174,5 @@ const gameAudio = (() => {
   }
 
   updateButton();
-  return { play, tick, speak, stopSpeech };
+  return { play, tick, playUnicornVoice, stopSpeech };
 })();

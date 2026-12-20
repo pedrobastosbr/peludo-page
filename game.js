@@ -241,10 +241,24 @@ const unicornBody = [
   '.dbgyyd.dwwwwwwwccdd.......',
   '..dyydd..dwwwwccdd.........',
   '...ddd...ddccddd...........',
-  '........dwdd..dwd..........',
-  '.......dwd....dcwd.........',
-  '.......dvd.....dvd.........',
-  '........dd......dd.........',
+];
+const unicornFarLegs = [
+  '.........dccd..dccd',
+  '........dccd..dccd.',
+  '......dddcd..dccd..',
+  '.....dcccdd..dccd..',
+  '...ddcvdd...dcd....',
+  '..dvvdd....dvvd....',
+  '..ddd......ddd.....',
+];
+const unicornNearLegs = [
+  '.........dwwd....dwwd...',
+  '.........dwwd....dwwdd..',
+  '.........dwcd.....dwwcd.',
+  '........dwcd.......dwwcd',
+  '........dwcd........dvvd',
+  '.......dvvd..........ddd',
+  '.......ddd..............',
 ];
 const unicornWings = [
   [
@@ -964,7 +978,7 @@ function updateUnicorn(seconds) {
   unicornDialogue.textContent = unicornLine;
   if (!unicorn.spoke) {
     unicorn.spoke = true;
-    gameAudio.speak(unicornLine, 'en-US');
+    gameAudio.playUnicornVoice();
   }
 }
 
@@ -984,7 +998,9 @@ function drawUnicorn(now) {
       context.fillRect(left + dx, top + dy, 1, 1);
     }));
   };
+  paint(unicornFarLegs, -14, 5);
   paint(unicornBody, -14, -7);
+  paint(unicornNearLegs, -14, 7);
   paint(unicornWings[flap], -10, unicornWingHeights[flap]);
   context.restore();
 
