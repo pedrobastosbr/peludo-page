@@ -25,6 +25,10 @@ const doorControl = document.querySelector('#door-control');
 const sausageControl = document.querySelector('#sausage-control');
 const gameOverPanel = document.querySelector('#game-over');
 const playAgainButton = document.querySelector('#play-again');
+const unicornDialogue = document.querySelector('#unicorn-dialogue');
+const unicornLine = 'Hello, Peludo! Have you seen Marina around?';
+const unicornFlightDuration = 1.8;
+let unicorn = null;
 
 const controls = new Map(
   [...document.querySelectorAll('[data-key]')].map(key => [key.dataset.key, key]),
@@ -216,6 +220,65 @@ const sausageSprite = [
   '.rr......rrr.',
 ];
 
+const unicornColors = {
+  d: '#513367', c: '#d0a9ee', w: '#fff4ff', p: '#ff70b0',
+  v: '#985ee5', b: '#50c6e9', g: '#6cdfab', y: '#ffd56e',
+};
+const unicornBody = [
+  '.........................dy',
+  '........................dyy',
+  '....................d..dyd.',
+  '...................dwdyd...',
+  '..................dwpddd...',
+  '.................dvpwwwdd..',
+  '.................dbpwwdwd..',
+  '.................dgpwwwwwdd',
+  '....dddd........dyvwwwwwpcd',
+  '..ddpppvdd.....ddpvwwdccdd.',
+  '.dppvvbggddddddwpvwccdd....',
+  'dpvvbggydwwwwwwwwwwcd......',
+  'dvvbgyyddwwwwwwwwwcd.......',
+  '.dbgyyd.dwwwwwwwccdd.......',
+  '..dyydd..dwwwwccdd.........',
+  '...ddd...ddccddd...........',
+  '........dwdd..dwd..........',
+  '.......dwd....dcwd.........',
+  '.......dvd.....dvd.........',
+  '........dd......dd.........',
+];
+const unicornWings = [
+  [
+    '.ddd..........',
+    'dwwwdd........',
+    'dwccwwddd.....',
+    '.dcbccwwwdd...',
+    '..dcbccwwwwd..',
+    '...dcbcwwwwcd.',
+    '....ddcwwcccd.',
+    '......ddccccd.',
+    '........dddd..',
+  ],
+  [
+    '..ddd.........',
+    '.dwwwdddd.....',
+    'dwwccwwwwddd..',
+    '.ddccwwwwwccd.',
+    '...dddccccccd.',
+    '......dddddd..',
+  ],
+  [
+    '.......ddddd..',
+    '....dddwwcccd.',
+    '..ddwwwwwcccd.',
+    '.dwwccwwccdd..',
+    'dwwccwccdd....',
+    '.ddccddd......',
+    '...dd.........',
+  ],
+];
+const unicornWingHeights = [-6, 0, 3];
+const unicornSparkleColors = ['p', 'b', 'y', 'g'];
+
 const restingCat = [
   '..........dd...dd..',
   '...dddd...dpd.dpd..',
@@ -341,6 +404,8 @@ function chooseHidingSpot() {
 
 function changeScene(nextScene, pose) {
   if (nextScene !== scene) gameAudio.play('stone');
+  gameAudio.stopSpeech();
+  unicornDialogue.hidden = true;
   scene = nextScene;
   frontVisit = scene === 'front' ? { elapsed: 0, dog: null } : null;
   Object.assign(peludo, startingPose, pose);
@@ -368,6 +433,8 @@ function restartGame() {
   wasOnFountain = false;
   Object.assign(sausage, sausageOnTable, { state: 'table' });
   baitDog = null;
+  unicorn = null;
+  unicornDialogue.textContent = '';
   Object.assign(bird, perch, { start: perch, target: perch, elapsed: 0, duration: 0 });
   changeScene('yard');
 }
@@ -788,6 +855,10 @@ function updateBaitDog(seconds) {
   if (point) return;
   if (dog.mode === 'leave') {
     baitDog = null;
+    const nearby = scene === dog.scene ? peludo : sausage;
+    const x = Math.max(215, Math.min(553, nearby.x + (nearby.x < canvas.width / 2 ? 94 : -94)));
+    const y = Math.max(170, Math.min(345, nearby.y - 55));
+    unicorn = { scene: dog.scene, x, y, elapsed: 0, spoke: false };
     return;
   }
   sausage.state = 'taken';
@@ -880,6 +951,53 @@ function drawPixels(rows, left, top) {
       if (color !== '.') pixels(color, left + x, top + y, 1, 1);
     });
   });
+}
+
+function updateUnicorn(seconds) {
+  if (unicorn?.scene !== scene) return;
+  unicorn.elapsed = Math.min(unicornFlightDuration, unicorn.elapsed + seconds);
+  if (unicorn.elapsed < unicornFlightDuration || !unicornDialogue.hidden) return;
+
+  unicornDialogue.style.left = `${unicorn.x / canvas.width * 100}%`;
+  unicornDialogue.style.top = `${(unicorn.y - 37) / canvas.height * 100}%`;
+  unicornDialogue.hidden = false;
+  unicornDialogue.textContent = unicornLine;
+  if (!unicorn.spoke) {
+    unicorn.spoke = true;
+    gameAudio.speak(unicornLine, 'en-US');
+  }
+}
+
+function drawUnicorn(now) {
+  if (unicorn?.scene !== scene) return;
+  const remaining = 1 - unicorn.elapsed / unicornFlightDuration;
+  const x = unicorn.x + (canvas.width + 72 - unicorn.x) * remaining ** 3;
+  const y = unicorn.y - remaining * 45 + Math.sin(now / 190) * 6;
+  const flap = [0, 1, 2, 1][Math.floor(now / 90) % 4];
+  context.save();
+  context.translate(Math.round(x), Math.round(y));
+  context.scale(-3, 3);
+  const paint = (sprite, left, top) => {
+    sprite.forEach((row, dy) => [...row].forEach((color, dx) => {
+      if (color === '.') return;
+      context.fillStyle = unicornColors[color];
+      context.fillRect(left + dx, top + dy, 1, 1);
+    }));
+  };
+  paint(unicornBody, -14, -7);
+  paint(unicornWings[flap], -10, unicornWingHeights[flap]);
+  context.restore();
+
+  for (const [i, color] of unicornSparkleColors.entries()) {
+    const drift = (now / 570 + i / 4) % 1;
+    context.globalAlpha = 1 - drift;
+    const tailX = Math.round(x + 35 + drift * 36);
+    const tailY = Math.round(y + 11 + (i - 1.5) * 8 + drift * 10);
+    context.fillStyle = unicornColors[color];
+    context.fillRect(tailX - 4, tailY - 1, 9, 3);
+    context.fillRect(tailX - 1, tailY - 4, 3, 9);
+  }
+  context.globalAlpha = 1;
 }
 
 function drawDog(dog) {
@@ -1136,6 +1254,7 @@ function frame(now) {
     updateDoors(seconds);
     updateBaitDog(seconds);
     updateGoal();
+    updateUnicorn(seconds);
     updateSausageControl();
     if (scene === 'yard') updateBird(seconds);
     if (scene === 'front') updateChase(seconds);
@@ -1164,6 +1283,7 @@ function frame(now) {
   }
   if (scene === 'house') drawForeground(houseForeground);
   drawActivity(now);
+  drawUnicorn(now);
   requestAnimationFrame(frame);
 }
 

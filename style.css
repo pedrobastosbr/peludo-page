@@ -61,6 +61,38 @@ canvas:focus-visible {
 
 .playfield { position: relative; }
 
+#unicorn-dialogue {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  width: max-content;
+  max-width: 54%;
+  margin: 0;
+  padding: .4em .75em;
+  border: 2px solid #6a4388;
+  border-radius: .7rem;
+  background: #fff6fe;
+  color: #3f2852;
+  box-shadow: 0 3px 0 #54326937;
+  font-size: clamp(.72rem, 2.5vw, 1rem);
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  pointer-events: none;
+}
+
+#unicorn-dialogue::after {
+  position: absolute;
+  bottom: -6px;
+  left: calc(50% - 5px);
+  width: 9px;
+  height: 9px;
+  background: inherit;
+  border-right: inherit;
+  border-bottom: inherit;
+  transform: rotate(45deg);
+  content: '';
+}
+
 #game-over:not([hidden]) {
   position: absolute;
   inset: 3px;

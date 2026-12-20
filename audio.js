@@ -5,6 +5,7 @@ const gameAudio = (() => {
   let master;
   let noiseBuffer;
   let muted = false;
+  let speech;
   let ambientTime = 1.8;
 
   try {
@@ -39,6 +40,7 @@ const gameAudio = (() => {
 
   button.addEventListener('click', () => {
     muted = !muted;
+    if (muted) stopSpeech();
     if (!muted) unlock();
     if (master) master.gain.setTargetAtTime(muted ? 0 : 0.48, audio.currentTime, 0.015);
     try {
@@ -119,6 +121,31 @@ const gameAudio = (() => {
     noises.forEach(noise);
   }
 
+  function speak(text, language) {
+    const synth = window.speechSynthesis;
+    if (muted || document.hidden || !synth || typeof SpeechSynthesisUtterance !== 'function') return;
+    stopSpeech();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = language;
+    utterance.rate = 0.9;
+    utterance.pitch = 1.15;
+    const voices = synth.getVoices();
+    const voice = voices.find(candidate => candidate.lang === language)
+      ?? voices.find(candidate => candidate.lang.startsWith('en-'));
+    if (voice) utterance.voice = voice;
+    utterance.onend = utterance.onerror = () => {
+      if (speech === utterance) speech = null;
+    };
+    speech = utterance;
+    synth.speak(utterance);
+  }
+
+  function stopSpeech() {
+    if (!speech) return;
+    speech = null;
+    window.speechSynthesis.cancel();
+  }
+
   function tick(seconds, scene, pursuing) {
     if (!audio || audio.state !== 'running' || muted || pursuing) return;
     ambientTime -= seconds;
@@ -128,5 +155,5 @@ const gameAudio = (() => {
   }
 
   updateButton();
-  return { play, tick };
+  return { play, tick, speak, stopSpeech };
 })();
