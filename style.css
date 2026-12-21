@@ -223,3 +223,87 @@ kbd.active {
   outline: 2px solid #ad512e;
   outline-offset: 2px;
 }
+
+#touch-pad { display: none; }
+
+@media (any-pointer: coarse), (max-width: 760px) {
+  main {
+    width: min(100% - 1rem, 780px, max(300px, (100svh - 400px) * 1.5));
+    margin-block: .5rem;
+  }
+  header { margin-bottom: .4rem; }
+  header p { font-size: .85rem; }
+  #goal { min-height: 3.9em; font-size: .9rem; line-height: 1.3; margin-bottom: 0; }
+  #controls > :is(.keys, .control-text, kbd, #door-control, #sausage-control) { display: none; }
+  #sound-toggle, #restart { min-height: 44px; margin: 0; touch-action: manipulation; }
+  #touch-pad {
+    --size: clamp(46px, min(14vw, 8svh), 62px);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0 3% .9rem;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .directions {
+    display: grid;
+    grid-template-areas: ". up ." "left . right" ". down .";
+    grid-template-columns: repeat(3, var(--size));
+    grid-auto-rows: var(--size);
+  }
+  [data-input="ArrowUp"] { grid-area: up; }
+  [data-input="ArrowLeft"] { grid-area: left; }
+  [data-input="ArrowRight"] { grid-area: right; }
+  [data-input="ArrowDown"] { grid-area: down; }
+  #touch-pad button {
+    height: var(--size);
+    border: 2px solid #354735;
+    border-radius: 30%;
+    background: #fffaf0;
+    color: #354735;
+    box-shadow: 0 4px #354735;
+    font: bold 1.65rem system-ui, sans-serif;
+    padding: 0;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .actions {
+    width: 7rem;
+    display: grid;
+    grid-template-rows: var(--size) auto;
+    gap: .8rem;
+    justify-items: center;
+  }
+  #touch-pad .actions button { font-size: .95rem; border-radius: 1rem; width: 100%; }
+  #touch-pad [data-input="Space"] {
+    grid-row: 2;
+    height: calc(var(--size) * 1.4);
+    background: #ad512e;
+    color: white;
+    border-color: #763519;
+    box-shadow: 0 4px #763519;
+    font-size: 1.2rem;
+  }
+  #touch-pad button.active {
+    background: #354735;
+    color: white;
+    transform: translateY(4px);
+    box-shadow: none;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 600px) and (any-pointer: coarse),
+       (orientation: landscape) and (max-height: 500px) and (max-width: 760px) {
+  main { width: min(100% - max(310px, min(40vw, 410px)), (100svh - 80px) * 1.5); margin: 0; }
+  header { display: none; }
+  #goal { margin: .7rem 0 0; font-size: .8rem; }
+  #touch-pad { --size: clamp(44px, 6vw, 60px); display: contents; }
+  .directions, .actions { position: fixed; top: 52%; transform: translateY(-50%); }
+  .directions { left: 1vw; }
+  .actions { right: 2vw; }
+  #sound-toggle, #restart { position: fixed; top: .4rem; font-size: .8rem; }
+  #sound-toggle { left: 2vw; }
+  #restart { right: 2vw; }
+}
