@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Peludo</title>
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
   <script src="audio.js?v=4" defer></script>
-  <script src="game.js?v=5" defer></script>
+  <script src="game.js?v=6" defer></script>
 </head>
 <body>
   <main>
@@ -30,15 +30,14 @@
     </div>
     <p id="goal" role="status">Encontre a chave escondida no quintal.</p>
     <div id="touch-pad" role="group" aria-label="Comandos por toque">
-      <div class="directions">
-        <button type="button" data-input="ArrowUp" aria-label="Cima">↑</button>
-        <button type="button" data-input="ArrowLeft" aria-label="Esquerda">←</button>
-        <button type="button" data-input="ArrowRight" aria-label="Direita">→</button>
-        <button type="button" data-input="ArrowDown" aria-label="Baixo">↓</button>
+      <div id="stick" role="group" aria-label="Arraste para andar em oito direções">
+        <div id="thumb"></div>
       </div>
       <div class="actions">
-        <button type="button" data-input="KeyE" hidden></button>
-        <button type="button" data-input="Space">Pular</button>
+        <button type="button" id="door" disabled><span aria-hidden="true">△</span><small>Abrir</small></button>
+        <button type="button" id="take" disabled><span aria-hidden="true">□</span>Pegar</button>
+        <button type="button" id="drop" disabled><span aria-hidden="true">○</span>Soltar</button>
+        <button type="button" id="jump"><span aria-hidden="true">×</span>Pular</button>
       </div>
     </div>
     <footer id="controls">

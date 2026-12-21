@@ -350,14 +350,19 @@ const faces = {
   ],
 };
 
-const touchButtons = new Map(
-  [...document.querySelectorAll('[data-input]')].map(button => [button.dataset.input, button]),
-);
-const pointers = new Map();
+const stick = document.querySelector('#stick');
+const thumb = document.querySelector('#thumb');
+const jump = document.querySelector('#jump');
+const door = document.querySelector('#door');
+const doorLabel = door.querySelector('small');
+const take = document.querySelector('#take');
+const drop = document.querySelector('#drop');
 const keyboard = new Set();
+const stickKeys = new Set();
+let stickPointer = null;
 
 function setKey(key, pressed) {
-  touchButtons.get(key).classList.toggle('active', pressed);
+  if (key === 'Space') jump.classList.toggle('active', pressed);
   if (pressed) held.add(key);
   else held.delete(key);
   controls.get(key).classList.toggle('active', pressed);
@@ -376,14 +381,14 @@ window.addEventListener('keydown', event => {
 function pressKey(key) {
   if (held.has(key)) return;
   if (key === 'KeyE') {
-    if (scene === 'house' && !frontDoorOpen && insideRect(peludo.x, peludo.y, frontDoorApproach)) {
+    if (canOpenDoor()) {
       frontDoorOpen = true;
       gameAudio.play('door');
     } else {
       interactWithSausage();
     }
   }
-  if (key === 'ArrowUp' && scene === 'yard' && atBackDoor() && backDoorProgress === 1 && house.naturalWidth) {
+  if (key === 'ArrowUp' && canEnterHouse()) {
     changeScene('house', { x: 382, y: 108 });
     setGoal(houseGoal);
     return;
@@ -397,42 +402,91 @@ function pressKey(key) {
   setKey(key, true);
 }
 
-function releaseIfUnused(key) {
-  if (!keyboard.has(key) && ![...pointers.values()].includes(key)) setKey(key, false);
+function setStickKey(key, active) {
+  if (active && !stickKeys.has(key)) {
+    stickKeys.add(key);
+    pressKey(key);
+  } else if (!active && stickKeys.delete(key) && !keyboard.has(key)) {
+    setKey(key, false);
+  }
 }
 
-function releasePointer(event) {
-  const key = pointers.get(event.pointerId);
-  if (pointers.delete(event.pointerId)) releaseIfUnused(key);
+function moveStick(event) {
+  if (event.pointerId !== stickPointer) return;
+  const { left, top, width } = stick.getBoundingClientRect();
+  const x = event.clientX - left - width / 2;
+  const y = event.clientY - top - width / 2;
+  const distance = Math.hypot(x, y);
+  const scale = width * .27 / Math.max(distance, width * .27);
+  thumb.style.transform = `translate(${x * scale}px, ${y * scale}px)`;
+
+  // Split the circle into eight equal sectors, with a neutral area in the middle.
+  const threshold = Math.max(width * .08, distance * Math.sin(Math.PI / 8));
+  setStickKey('ArrowLeft', x < -threshold);
+  setStickKey('ArrowRight', x > threshold);
+  setStickKey('ArrowDown', y > threshold);
+  setStickKey('ArrowUp', y < -threshold);
 }
 
-for (const [key, button] of touchButtons) {
+function resetStick() {
+  stickPointer = null;
+  thumb.style.transform = '';
+  for (const key of stickKeys) setStickKey(key, false);
+}
+
+stick.addEventListener('pointerdown', event => {
+  if (caught || event.button !== 0 || stickPointer !== null) return;
+  event.preventDefault();
+  stickPointer = event.pointerId;
+  stick.setPointerCapture(stickPointer);
+  moveStick(event);
+});
+stick.addEventListener('pointermove', moveStick);
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  stick.addEventListener(type, event => {
+    if (event.pointerId === stickPointer) resetStick();
+  });
+}
+document.querySelector('#touch-pad').addEventListener('contextmenu', event => event.preventDefault());
+
+function canEnterHouse() {
+  return scene === 'yard' && atBackDoor() && backDoorProgress === 1 && house.naturalWidth > 0;
+}
+
+function canOpenDoor() {
+  return scene === 'house' && !frontDoorOpen && insideRect(peludo.x, peludo.y, frontDoorApproach);
+}
+
+function tapAction(button, key, available) {
+  function activate() {
+    if (caught || !available() || held.has(key)) return;
+    pressKey(key);
+    if (!keyboard.has(key) && !stickKeys.has(key)) setKey(key, false);
+  }
   button.addEventListener('pointerdown', event => {
-    if (caught || event.button !== 0) return;
+    if (event.button !== 0) return;
     event.preventDefault();
-    button.setPointerCapture(event.pointerId);
-    pointers.set(event.pointerId, key);
-    pressKey(key);
+    activate();
   });
-  button.addEventListener('pointerup', releasePointer);
-  button.addEventListener('pointercancel', releasePointer);
-  button.addEventListener('lostpointercapture', releasePointer);
-  button.addEventListener('contextmenu', event => event.preventDefault());
   button.addEventListener('click', event => {
-    if (caught || event.detail !== 0) return;
-    pressKey(key);
-    requestAnimationFrame(() => requestAnimationFrame(() => releaseIfUnused(key)));
+    if (event.detail === 0) activate();
   });
 }
+
+tapAction(jump, 'Space', () => true);
+tapAction(take, 'KeyE', () => sausageInteraction() === 'Pegar linguiça');
+tapAction(drop, 'KeyE', () => sausageInteraction() === 'Soltar linguiça');
+tapAction(door, 'KeyE', canOpenDoor);
+tapAction(door, 'ArrowUp', canEnterHouse);
 
 window.addEventListener('keyup', event => {
   const key = event.code === 'Space' || event.code === 'KeyE' ? event.code : event.key;
-  if (keyboard.delete(key)) releaseIfUnused(key);
+  if (keyboard.delete(key) && !stickKeys.has(key)) setKey(key, false);
 });
 
 function releaseKeys() {
   keyboard.clear();
-  pointers.clear();
+  resetStick();
   for (const key of held) setKey(key, false);
 }
 
@@ -653,11 +707,13 @@ sausageControl.addEventListener('click', () => {
 
 function updateSausageControl() {
   const action = sausageInteraction();
-  const touchAction = touchButtons.get('KeyE');
-  const canOpen = scene === 'house' && !frontDoorOpen && insideRect(peludo.x, peludo.y, frontDoorApproach);
-  const label = canOpen ? 'Abrir porta' : action;
-  touchAction.hidden = !label;
-  if (label && touchAction.textContent !== label) touchAction.textContent = label;
+  const enter = canEnterHouse();
+  const label = enter ? 'Entrar' : 'Abrir';
+  if (doorLabel.textContent !== label) doorLabel.textContent = label;
+  door.disabled = caught || !(enter || canOpenDoor());
+  take.disabled = caught || action !== 'Pegar linguiça';
+  drop.disabled = caught || action !== 'Soltar linguiça';
+  jump.disabled = caught || underSofa();
   sausageControl.hidden = !action;
   doorControl.hidden = scene !== 'house' || Boolean(action);
   if (action && sausageControl.textContent !== action) sausageControl.textContent = action;
@@ -698,7 +754,7 @@ function updateActivity(seconds) {
 
 function outdoorBaitGoal() {
   if (sausage.state === 'carried') {
-    return sausageInteraction() ? 'Use o botão Soltar linguiça.'
+    return sausageInteraction() ? 'Solte a linguiça no gramado.'
       : 'Vá para o gramado para soltar a linguiça.';
   }
   if (sausage.state === 'bait') {
@@ -739,7 +795,7 @@ function updateGoal() {
       setGoal(frontDoorProgress === 1 ? 'A porta da frente abriu! Siga para baixo.'
         : frontDoorOpen ? 'Abrindo a porta da frente…' : 'Abra a porta da frente.');
     } else if (currentActivity === 'sleep') {
-      setGoal('O Peludo tirou uma soneca. Use as setas para acordá-lo.');
+      setGoal('O Peludo tirou uma soneca. Ande para acordá-lo.');
     } else if (currentActivity === 'rest') {
       setGoal('O Peludo se deitou no sofá.');
     } else if (currentActivity === 'bath') {
@@ -773,7 +829,7 @@ function updateGoal() {
   wasAtBackDoor = atDoor;
 
   const message = outdoorBaitGoal() ?? (doorIsOpen ? (backDoorProgress === 1
-    ? 'Porta aberta! Aperte ↑ de novo para entrar.' : 'A chave girou. Abrindo a porta…')
+    ? 'Porta aberta! Mova para cima de novo para entrar.' : 'A chave girou. Abrindo a porta…')
     : hiddenKey.found ? 'O Peludo pegou a chave! Leve-a até a porta.'
     : atDoor ? 'A porta está trancada. Procure a chave pelo quintal.'
     : 'Encontre a chave escondida no quintal.');

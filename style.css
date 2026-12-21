@@ -241,56 +241,74 @@ kbd.active {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 0 3% .9rem;
+    padding: 0 1% .9rem;
     touch-action: none;
     -webkit-user-select: none;
     user-select: none;
     -webkit-touch-callout: none;
   }
-  .directions {
-    display: grid;
-    grid-template-areas: ". up ." "left . right" ". down .";
-    grid-template-columns: repeat(3, var(--size));
-    grid-auto-rows: var(--size);
+  #stick, .actions {
+    width: calc(3 * var(--size));
+    aspect-ratio: 1;
+    position: relative;
+    touch-action: none;
   }
-  [data-input="ArrowUp"] { grid-area: up; }
-  [data-input="ArrowLeft"] { grid-area: left; }
-  [data-input="ArrowRight"] { grid-area: right; }
-  [data-input="ArrowDown"] { grid-area: down; }
-  #touch-pad button {
-    height: var(--size);
-    border: 2px solid #354735;
-    border-radius: 30%;
-    background: #fffaf0;
-    color: #354735;
-    box-shadow: 0 4px #354735;
-    font: bold 1.65rem system-ui, sans-serif;
-    padding: 0;
+  #stick {
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: radial-gradient(circle, #b5a886 44%, #d9ccab 45% 57%, #f8eed6 58%);
+    box-shadow: inset 0 3px 8px #47352066, 0 2px 0 white;
+    border: 2px solid #a79975;
+  }
+  #thumb {
+    width: 45%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    pointer-events: none;
+    background: radial-gradient(circle at 45% 30%, #64816a, #354735 64%);
+    border: 2px solid #253427;
+    box-shadow: inset 0 3px 2px #ffffff44, 0 4px 0 #243326, 0 7px 9px #35260e55;
+  }
+  .actions button {
+    position: absolute;
+    width: 38%;
+    height: 38%;
+    border-radius: 50%;
+    border: 2px solid #222e29;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(#41554b, #202e29);
+    box-shadow: inset 0 2px 1px #ffffff33, 0 3px 0 #101d16, 0 5px 6px #35260e44;
+    color: white;
+    font: bold clamp(10px, calc(var(--size) * .21), 13px) system-ui, sans-serif;
+    padding: 0 0 3px;
     touch-action: none;
     -webkit-tap-highlight-color: transparent;
   }
-  .actions {
-    width: 7rem;
-    display: grid;
-    grid-template-rows: var(--size) auto;
-    gap: .8rem;
-    justify-items: center;
+  .actions small { font: inherit; }
+  .actions span { font: bold calc(var(--size) * .52)/1 sans-serif; color: var(--accent); }
+  #take span, #drop span {
+    width: .65em;
+    height: .65em;
+    margin-block: .175em;
+    border: 2px solid currentColor;
+    line-height: 0;
+    text-indent: -9999px;
+    overflow: hidden;
   }
-  #touch-pad .actions button { font-size: .95rem; border-radius: 1rem; width: 100%; }
-  #touch-pad [data-input="Space"] {
-    grid-row: 2;
-    height: calc(var(--size) * 1.4);
-    background: #ad512e;
-    color: white;
-    border-color: #763519;
-    box-shadow: 0 4px #763519;
-    font-size: 1.2rem;
-  }
-  #touch-pad button.active {
-    background: #354735;
-    color: white;
-    transform: translateY(4px);
-    box-shadow: none;
+  #drop span { border-radius: 50%; }
+  #door { left: 31%; top: 0; --accent: #68ffca; }
+  #take { left: 0; top: 31%; --accent: #ff9ada; }
+  #drop { right: 0; top: 31%; --accent: #ff9389; }
+  #jump { left: 31%; bottom: 0; --accent: #81cbff; }
+  .actions button:disabled { opacity: .68; }
+  .actions button:enabled { border-color: var(--accent); }
+  .actions button:enabled:active, .actions button.active {
+    transform: translateY(3px);
+    box-shadow: inset 0 3px 5px #1118;
   }
 }
 
@@ -300,9 +318,9 @@ kbd.active {
   header { display: none; }
   #goal { margin: .7rem 0 0; font-size: .8rem; }
   #touch-pad { --size: clamp(44px, 6vw, 60px); display: contents; }
-  .directions, .actions { position: fixed; top: 52%; transform: translateY(-50%); }
-  .directions { left: 1vw; }
-  .actions { right: 2vw; }
+  #stick, .actions { position: fixed; top: 52%; transform: translateY(-50%); }
+  #stick { left: 1vw; }
+  .actions { right: 1vw; }
   #sound-toggle, #restart { position: fixed; top: .4rem; font-size: .8rem; }
   #sound-toggle { left: 2vw; }
   #restart { right: 2vw; }
