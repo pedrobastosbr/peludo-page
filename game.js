@@ -372,7 +372,7 @@ window.addEventListener('keydown', event => {
   const key = event.code === 'Space' || event.code === 'KeyE' ? event.code : event.key;
   if (!controls.has(key) || (key === 'Space' && event.target instanceof HTMLButtonElement)) return;
   event.preventDefault();
-  if (caught || event.repeat) return;
+  if (caught || portrait.matches || event.repeat) return;
   if (key.startsWith('Arrow') && event.target instanceof HTMLButtonElement) canvas.focus({ preventScroll: true });
   keyboard.add(key);
   pressKey(key);
@@ -1363,10 +1363,28 @@ function drawActivity(now) {
   }
 }
 
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('./sw.js').catch(error => console.warn('Modo offline indisponível', error));
+}
+
+const installed = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone;
+if (installed) {
+  document.querySelector('#install-help').hidden = true;
+  screen.orientation?.lock?.('landscape').catch(() => {});
+}
+
+const portrait = matchMedia('(orientation: portrait) and (any-pointer: coarse), (orientation: portrait) and (display-mode: standalone), (orientation: portrait) and (display-mode: fullscreen)');
+portrait.addEventListener('change', releaseKeys);
+window.addEventListener('orientationchange', releaseKeys);
+
 let lastFrame;
 function frame(now) {
   const seconds = Math.min((now - (lastFrame ?? now)) / 1000, 1 / 30);
   lastFrame = now;
+  if (portrait.matches) {
+    requestAnimationFrame(frame);
+    return;
+  }
   if (!caught) {
     move(seconds);
     updateHeight(seconds);
